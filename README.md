@@ -1,44 +1,96 @@
-# Lab 5B — Applied Lab: Trees & Ensembles
+# Hyperparameter Tuning & Nested Cross-Validation Report
 
-Module 5 Week B lab for AISPIRE Applied AI & ML Systems.
+## Dataset Overview
+- Training samples: 3,600  
+- Test samples: 900  
+- Target imbalance (Churn rate): 16.36%  
 
-## Setup
-
-```bash
-pip install -r requirements.txt
-```
-
-## Tasks
-
-Complete the 12 functions in `lab_trees.py`. The 7 lab tasks (described in the lab guide page) build on each other:
-
-1. Load + stratified split
-2. Decision tree + calibration comparison (unbounded vs `max_depth=5`)
-3. Random forest + feature importances
-4. `class_weight='balanced'` and the operating-point shift at the default 0.5 threshold
-5. PR curves + calibration curves
-6. Train a logistic regression baseline; find ONE test sample where RF and LR disagree meaningfully, and explain why
-7. Write the summary (in your PR description)
-
-Run the full script: `python lab_trees.py`
-Run tests: `pytest tests/ -v`
-
-## Submission
-
-Your PR description must include:
-
-1. Classification report for default RF vs balanced RF
-2. Top 5 features by importance (from RF `max_depth=10`)
-3. PR-AUC values for DT, default RF, and balanced RF
-4. ECE values for DT `max_depth=None` vs DT `max_depth=5`
-5. The ONE tree-vs-linear disagreement sample: feature values, both predicted probabilities, true label, 2–3 sentence structural explanation (interaction? non-monotonic effect? threshold?)
-6. Brief comparison to Week A logistic regression (~3 sentences). **Use the "at the default 0.5 threshold" qualifier** when discussing `class_weight='balanced'`.
-7. Paste your PR URL into TalentLMS → Module 5 Week B → Applied Lab to submit this assignment.
+The dataset exhibits moderate class imbalance, making F1-score a more appropriate evaluation metric than accuracy due to its sensitivity to minority class performance.
 
 ---
 
-## License
+# PART 1 — GridSearchCV Results
 
-This repository is provided for educational use only. See [LICENSE](LICENSE) for terms.
+A 5-fold stratified cross-validation GridSearchCV was performed over 45 hyperparameter combinations (225 total model fits).
 
-You may clone and modify this repository for personal learning and practice, and reference code you wrote here in your professional portfolio. Redistribution outside this course is not permitted.
+### Best Model Configuration
+- `max_depth`: 5  
+- `min_samples_split`: 10  
+- `n_estimators`: 200  
+
+### Performance
+- Best Inner CV F1-score: **0.5017**
+
+### Interpretation
+
+The results indicate that moderate tree depth (max_depth=5) provides the best balance between bias and variance. Deeper trees did not improve performance, suggesting diminishing returns and potential overfitting at higher complexity levels.
+
+Increasing `n_estimators` improved stability slightly, but the gain becomes marginal beyond 100–200 trees.
+
+The optimal `min_samples_split=10` introduces mild regularization, preventing overly specific splits and improving generalization.
+
+Overall, the model shows a plateau in performance, indicating that additional model complexity does not significantly improve predictive power on this dataset.
+
+---
+
+# PART 2 — Nested Cross-Validation
+
+Nested cross-validation was used to estimate generalization performance while accounting for hyperparameter selection bias.
+
+## Random Forest (Small Grid)
+
+| Metric | Value |
+|--------|------|
+| Inner CV F1 | 0.4920 |
+| Outer CV F1 | 0.4848 |
+| Bias Gap | +0.0072 |
+
+### Interpretation
+The Random Forest model shows a small positive gap between inner and outer scores, indicating mild selection bias. This is expected due to hyperparameter tuning on the inner folds, but the effect remains limited due to the inherent stability of ensemble methods (bagging reduces variance).
+
+---
+
+## Decision Tree (Large Grid)
+
+| Metric | Value |
+|--------|------|
+| Inner CV F1 | 0.4689 |
+| Outer CV F1 | 0.4691 |
+| Bias Gap | -0.0002 |
+
+### Interpretation
+The Decision Tree model shows virtually no gap between inner and outer performance, suggesting that the large hyperparameter search space did not lead to meaningful overfitting to the validation folds.
+
+Despite having a larger grid (higher model flexibility), the tree’s high variance is not reflected in selection bias here, likely due to averaging effects across folds and relatively stable data splits.
+
+---
+
+# Comparative Analysis
+
+- Random Forest achieves slightly higher overall performance and shows a small but positive selection bias.
+- Decision Tree exhibits lower performance but nearly zero bias gap.
+- The results confirm that ensemble methods provide more stable generalization behavior under hyperparameter tuning.
+
+---
+
+# Key Insights
+
+1. **Model Stability**
+   - Random Forest is more stable across folds due to ensemble averaging.
+   - Decision Tree is more sensitive but did not exhibit strong overfitting in this setup.
+
+2. **Selection Bias**
+   - Small but measurable in Random Forest.
+   - Negligible in Decision Tree despite larger search space.
+
+3. **Generalization**
+   - Both models achieve similar outer CV performance (~0.47–0.48 F1).
+   - Indicates limited predictive signal in current feature set.
+
+---
+
+# Conclusion
+
+Nested cross-validation confirms that GridSearchCV provides slightly optimistic estimates of model performance, particularly for ensemble models. However, the magnitude of selection bias is small in this case, suggesting that the hyperparameter search space is reasonably controlled.
+
+Overall, Random Forest provides the best balance between performance and stability for this dataset, while Decision Tree serves as a higher-variance baseline with comparable generalization performance.
